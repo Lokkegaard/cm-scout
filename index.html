@@ -138,7 +138,7 @@ h3 { font-family: var(--font-display); font-size: 17px; letter-spacing: .06em; t
 .attr b { font-variant-numeric: tabular-nums; min-width: 22px; text-align: right; }
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
 .toast.show { opacity: 1; }
-.dropping::after { content: "Slip dit gemte spil eller cm0102-mappen her"; position: fixed; inset: 10px; border: 3px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--bg) 85%, transparent); display: grid; place-items: center; font-family: var(--font-display); font-size: 34px; color: var(--accent); z-index: 30; }
+.dropping::after { content: "Slip dit gemte spil eller mappen med gemte spil her"; position: fixed; inset: 10px; border: 3px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--bg) 85%, transparent); display: grid; place-items: center; font-family: var(--font-display); font-size: 34px; color: var(--accent); z-index: 30; }
 .colpick { position: relative; }
 .colpick .pop { position: absolute; right: 0; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; z-index: 5; width: 420px; max-width: 90vw; max-height: 60vh; overflow: auto; display: none; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
 .colpick.open .pop { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 3px 10px; }
@@ -277,12 +277,12 @@ ol.bench li { cursor: pointer; }
   <div class="savebox">
     <div class="status" id="status"></div>
     <select id="saveList" hidden aria-label="Skift gemt spil"></select>
-    <button class="btn" id="reopenBtn" type="button" hidden>Åbn cm0102 igen</button>
+    <button class="btn" id="reopenBtn" type="button" hidden>Åbn mappen igen</button>
     <div class="openwrap" id="openWrap">
       <button class="btn primary" id="openMenuBtn" type="button" aria-expanded="false" aria-controls="openMenu">Åbn gemt spil</button>
       <div class="openmenu" id="openMenu">
-        <button class="btn primary" id="dirBtn" type="button">Åbn cm0102-mappen</button>
-        <p class="hint" id="pathHelp">Dine gemte spil ligger i <code>~/Library/Application Support/cm0102</code>. Mappen er skjult på Mac: tryk <kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd> i vinduet, indsæt stien og vælg mappen. <button class="linkbtn" id="copyPath" type="button">Kopiér stien</button></p>
+        <button class="btn primary" id="dirBtn" type="button">Åbn mappen med gemte spil</button>
+        <p class="hint" id="pathHelp">Dine gemte spil ligger i <code>~/Documents/CM 01-02 Bosman Edition</code> (iCloud Drive › Dokumenter). Vælg mappen i vinduet, der åbner, eller tryk <kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd>, indsæt stien og vælg mappen. <button class="linkbtn" id="copyPath" type="button">Kopiér stien</button></p>
         <button class="btn" id="openBtn" type="button">Åbn en enkelt .sav-fil</button>
         <p class="hint">Du kan også trække en fil eller hele mappen ind på siden. Intet bliver sendt nogen steder hen.</p>
       </div>
@@ -1185,7 +1185,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     $('cPick').value = '';
     var inSample = data === SAMPLE;
     $('cNote').hidden = !inSample;
-    if (inSample) $('cNote').innerHTML = '<b>Du ser et eksempel</b> fra ' + esc(SAMPLE.file) + ' med ' + SAMPLE.players.length + ' af ' + SAMPLE.total.toLocaleString('da-DK') + ' spillere. Åbn dine egne gemte spil for at få rådene om dit spil. <button class="btn primary" type="button" data-open-dir>Åbn cm0102-mappen</button>';
+    if (inSample) $('cNote').innerHTML = '<b>Du ser et eksempel</b> fra ' + esc(SAMPLE.file) + ' med ' + SAMPLE.players.length + ' af ' + SAMPLE.total.toLocaleString('da-DK') + ' spillere. Åbn dine egne gemte spil for at få rådene om dit spil. <button class="btn primary" type="button" data-open-dir>Åbn mappen med gemte spil</button>';
 
     // division clubs
     var byClub = {};
@@ -2013,7 +2013,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     setTimeout(function () { $('progress').style.width = '0'; }, 400);
   }
   // ---------- cm0102 folder ----------
-  var PATH = '~/Library/Application Support/cm0102';
+  var PATH = '~/Documents/CM 01-02 Bosman Edition';
   var saves = [];
   $('copyPath').onclick = function () {
     navigator.clipboard.writeText(PATH).then(function () { toast('Stien er kopieret. Tryk ⌘⇧G i vinduet og indsæt med ⌘V.'); }, function () { toast('Kopiering blev afvist. Skriv stien: ' + PATH); });

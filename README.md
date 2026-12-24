@@ -4,7 +4,7 @@ Scouting- og assistentværktøj til Championship Manager 01/02, der kører direk
 
 **Åbn appen:** https://lokkegaard.github.io/cm-scout/
 
-Åbn dit gemte spil (.sav) eller hele cm0102-mappen, så læser appen spillet lokalt i browseren. Intet bliver sendt nogen steder hen. På Mac ligger de gemte spil i `~/Library/Application Support/cm0102` (tryk ⌘⇧G i filvinduet og indsæt stien).
+Åbn dit gemte spil (.sav) eller hele mappen med gemte spil, så læser appen spillet lokalt i browseren. Intet bliver sendt nogen steder hen. Appen foreslår mappen `~/Documents/CM 01-02 Bosman Edition` (iCloud Drive › Dokumenter), men du kan vælge en hvilken som helst mappe.
 
 Appen kan bl.a.:
 
