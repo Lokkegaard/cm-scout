@@ -193,6 +193,14 @@ svg text { fill: var(--muted); font: 11px var(--font-body); }
 .ctable td { padding: 5px 6px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ctable td.num, .ctable th.num { text-align: right; }
 .ctable tr[data-pid] { cursor: pointer; }
+.cmpbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.15); border-radius: 8px; padding: 8px 12px; display: flex; gap: 10px; align-items: center; z-index: 11; font-size: 14px; }
+.cmpdlg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.cmpbox { background: var(--surface); border-radius: 8px; width: min(820px, 100%); max-height: 100%; display: flex; flex-direction: column; }
+.cmpbox header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.cmpbox h2 { margin: 0; font-size: 18px; }
+.cmpscroll { overflow: auto; padding: 8px 16px 16px; }
+.cmp td:first-child { color: var(--muted); }
+.cmpdlg[hidden], .cmpbar[hidden] { display: none; }
 .ctable tr[data-pid]:hover td { background: var(--row-hover); }
 .tablescroll { overflow-x: auto; }
 .targets { display: flex; flex-direction: column; gap: 14px; }
@@ -421,6 +429,8 @@ ol.bench li { cursor: pointer; }
   </header>
   <div class="body" id="dBody"></div>
 </aside>
+<div class="cmpbar" id="cmpBar" hidden></div>
+<div class="cmpdlg" id="cmpDlg" hidden><div class="cmpbox" role="dialog" aria-label="Sammenlign spillere"><header><h2>Sammenlign spillere</h2><button class="btn" type="button" id="cmpClose">Luk</button></header><div class="cmpscroll" id="cmpBody"></div></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script>
 // CM 01/02 save parser + CM Scout 2.00 rating model (reconstructed from CMScout.exe)
@@ -561,7 +571,7 @@ var CMS = (function () {
     var INJ = B['injury.dat'], injOK = INJ && INJ.length >= (S.length / 110) * 31, injV = INJ ? new DataView(INJ.buffer, INJ.byteOffset, INJ.byteLength) : null;
     var NP = {}; b = B['nonplayer.dat'];
     if (b) for (o = 0; o + 68 <= b.length; o += 68) NP[new DataView(b.buffer, b.byteOffset + o, 4).getInt32(0, true)] = o;
-    var npb = B['nonplayer.dat'], staffOut = [], clubWages = {};
+    var npb = B['nonplayer.dat'], staffOut = [], clubWages = {}, mgrClubs = {};
     var PREF = {}, pfb = B['Preferences.dat'];
     if (pfb) for (o = 0; o + 52 <= pfb.length; o += 52) { var pv2 = new DataView(pfb.buffer, pfb.byteOffset + o, 52); PREF[pv2.getInt32(0, true)] = pv2; }
     function prefClubs(id, from) { var v = PREF[id], out = []; if (!v) return out; for (var q = 0; q < 3; q++) { var c = clubs[v.getInt32(from + q * 4, true)]; if (c) out.push(c.name); } return out; }
@@ -569,6 +579,7 @@ var CMS = (function () {
       var st = S.subarray(o, o + 110), sv = new DataView(S.buffer, S.byteOffset + o, 110);
       var pid = sv.getInt32(97, true);
       var clubIdS = sv.getInt32(57, true), job = st[61], kS = contracts[sv.getInt32(0, true)];
+      if ((job === 5 || job === 15) && clubs[clubIdS]) mgrClubs[clubs[clubIdS].name] = 1;
       if (clubIdS >= 0 && clubs[clubIdS] && kS) clubWages[clubs[clubIdS].name] = (clubWages[clubs[clubIdS].name] || 0) + kS.wage;
       if (pid < 0) {
         var hc = clubs[clubIdS];
@@ -668,7 +679,7 @@ var CMS = (function () {
     var clubRep = {};
     for (var cid in clubs) clubRep[clubs[cid].name] = clubs[cid].rep;
     progress('Færdig', 1);
-    return { players: out, tactic: tactic, staff: staffOut, fin: fin, clubWages: clubWages, fixtures: fixtures, tables: tables, clubRep: clubRep, humanClub: humanClub, gameDate: gameDate ? gameDate.toISOString().slice(0, 10) : '' };
+    return { players: out, tactic: tactic, staff: staffOut, mgrClubs: mgrClubs, fin: fin, clubWages: clubWages, fixtures: fixtures, tables: tables, clubRep: clubRep, humanClub: humanClub, gameDate: gameDate ? gameDate.toISOString().slice(0, 10) : '' };
   }
   return { parse: parse, ATTR: ATTR, MENTAL: MENTAL, RATING_KEYS: RATING_KEYS, conv: conv };
 })();
@@ -691,7 +702,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
   };
   var stars = new Set(store.get('stars', []));
 
-  var data = null, view = [], sortKey = 'sr', sortAsc = false, selected = null;
+  var data = null, view = [], sortKey = 'sr', sortAsc = false, selected = null, drawerP = null;
 
   function dot(s) { return /\.$/.test(s) ? s : s + '.'; }
   function money(v) {
@@ -934,6 +945,8 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
         return '<div class="attr"><span>' + a + '</span><b style="color:' + (v >= 15 ? 'var(--accent)' : v <= 5 ? 'var(--bad)' : 'var(--ink)') + '">' + v + '</b></div>';
       }).join('') + '</div>';
     }).join('') + '</div>';
+    drawerP = p;
+    html = '<div><button class="btn" type="button" id="dCmp">' + (compare.some(function (x) { return x.id === p.id; }) ? 'Fjern fra sammenligning' : 'Tilføj til sammenligning') + '</button></div>' + bidHelper(p) + html;
     $('dBody').innerHTML = html;
     $('drawer').classList.add('open');
   }
@@ -1287,8 +1300,8 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeOpenMenu(); });
 
   // ================= ASSISTANT MANAGER =================
-  var ASubs = [['overblik', 'Overblik'], ['kamp', 'Kamp og opstilling'], ['trup', 'Trup'], ['transfers', 'Transfers'], ['kontrakter', 'Kontrakter og talenter'], ['stab', 'Stab og træning'], ['klub', 'Økonomi og sæson']];
-  var GOTO = { rapport: 'overblik', kamp: 'kamp', opstilling: 'kamp', form: 'trup', saeson: 'klub', okonomi: 'klub', traening: 'stab', stab: 'stab', kontrakter: 'kontrakter', talenter: 'kontrakter', transfers: 'transfers' };
+  var ASubs = [['overblik', 'Overblik'], ['kamp', 'Kamp og opstilling'], ['trup', 'Trup'], ['transfers', 'Transfers'], ['kontrakter', 'Kontrakter og talenter'], ['stab', 'Stab og træning'], ['klub', 'Økonomi og sæson'], ['liste', 'Ønskeliste og karriere']];
+  var GOTO = { liste: 'liste', rapport: 'overblik', kamp: 'kamp', opstilling: 'kamp', form: 'trup', saeson: 'klub', okonomi: 'klub', traening: 'stab', stab: 'stab', kontrakter: 'kontrakter', talenter: 'kontrakter', transfers: 'transfers' };
   var aSub = store.get('tab', 'overblik'), prevData = null;
   if (!ASubs.some(function (x) { return x[0] === aSub; })) aSub = 'overblik';
   var STAFF_JOB = { 5: 'Manager', 6: 'Assistent', 8: 'Træner', 9: 'Talentspejder', 10: 'Fysioterapeut', 15: 'Spillende træner' };
@@ -1298,6 +1311,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
   $('clubBody').addEventListener('click', function (e) { var g = e.target.closest('[data-goto]'); if (g) goTab(GOTO[g.getAttribute('data-goto')] || 'overblik'); });
   $('clubBody').addEventListener('change', function (e) {
     if (e.target.id === 'luForm' || e.target.id === 'luCond') { store.set('formation2', $('luForm').value); renderTab(); }
+    if (e.target.id === 'buySel') { store.set('buySel', +e.target.value); renderTab(); }
     if (e.target.id === 'planSales') { store.set('planSales', e.target.checked); renderTab(); }
     if (e.target.id === 'staffLimit') { staffLimit = +e.target.value; store.set('staffLimit', staffLimit); renderTab(); }
   });
@@ -1914,6 +1928,334 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
       '<p class="hint">Styrke er gennemsnitsratingen for klubbens bedste 4-4-2. Forventede point = point nu + resterende kampe × et pointsnit, der stiger med styrken. Det er en grov model, som ikke kender skader, form eller taktik. Bestyrelsens forventninger kan endnu ikke aflæses fra det gemte spil.</p>' + (fc.hasTable ? '' : '<p class="hint">Stillingen findes ikke i det gemte spil for denne division, så prognosen bygger kun på styrken.</p>'), 'wide');
   }
 
+
+  // ================= MANAGER TOOLS (buyers, bids, loans, talents, future squad, rotation, captain, compare, watchlist, career) =================
+  function curBudget(club) {
+    var fin = (data.fin || {})[club], cw = (data.clubWages || {})[club];
+    var budget = club === curClub ? num('tVal') : null, room = club === curClub ? num('tWage') : null;
+    if (budget == null) budget = fin ? Math.max(0, fin.balance) : null;
+    if (room == null) room = fin && cw != null ? Math.max(0, fin.wageBudget - cw) : null;
+    return { budget: budget, room: room, top: fin ? fin.topWage : null };
+  }
+  // best rating per club and role for every club in the save, built once per data set
+  var clubIdx = null, clubIdxData = null;
+  function clubIndex() {
+    if (clubIdxData === data && clubIdx) return clubIdx;
+    var idx = {};
+    data.players.forEach(function (p) {
+      if (!p.club) return;
+      var c = idx[p.club] || (idx[p.club] = { n: 0, div: p.div, land: p.clubN, best: [0, 0, 0, 0, 0, 0, 0], ca: 0 });
+      c.n++; c.ca += p.ca;
+      var el = eligible(p);
+      for (var i = 0; i < 7; i++) if (el[i] && p.r[i] > c.best[i]) c.best[i] = p.r[i];
+    });
+    Object.keys(idx).forEach(function (k) { idx[k].ca /= idx[k].n; });
+    clubIdx = idx; clubIdxData = data; return idx;
+  }
+
+  function sMoney(v) { return v < 0 ? '-' + money(-v) : money(v); }
+  // ---------- 1. buyers for your players ----------
+  function viewBuyers(club, A) {
+    var cands = sellCandidates(A).map(function (x) { return x.p; });
+    var pool = cands.length ? cands : A.squad;
+    var selId = store.get('buySel', null), p = A.squad.filter(function (x) { return x.id === selId; })[0] || pool[0];
+    if (!p) return '';
+    var r = bestRole(p), fee = Math.max(5000, Math.round((p.val || 0) / 5000) * 5000), wage = Math.max(p.wage || 0, estWage(p));
+    var idx = clubIndex(), rows = [];
+    Object.keys(idx).forEach(function (c) {
+      if (c === club) return;
+      var ci = idx[c], f = (data.fin || {})[c], cw = (data.clubWages || {})[c];
+      if (!f || ci.n < 11 || ci.best[r] >= p.r[r]) return;
+      var crep = (data.clubRep || {})[c] || 0;
+      if (demandRep(p) - crep > 750) return;                  // the player would not go there
+      if (f.balance < fee * 0.8) return;                        // cannot pay
+      var room = cw != null ? f.wageBudget - cw : 0;
+      if (room < wage * 0.9) return;                            // no room for his wage
+      rows.push({ c: c, ci: ci, gain: p.r[r] - ci.best[r], bal: f.balance, rep: crep, same: ci.land === A.land });
+    });
+    rows.sort(function (a, b) { return (b.same - a.same) || (b.rep - a.rep) || (b.gain - a.gain); });
+    var opts = A.squad.slice().sort(function (a, b) { return (pool.indexOf(b) >= 0) - (pool.indexOf(a) >= 0) || a.n.localeCompare(b.n, 'da'); }).map(function (x) {
+      return '<option value="' + x.id + '"' + (x === p ? ' selected' : '') + '>' + esc(x.n) + (pool.indexOf(x) >= 0 && cands.length ? ' (salgsliste)' : '') + '</option>';
+    }).join('');
+    var t = rows.slice(0, 12).map(function (x) {
+      return '<tr><td><b>' + esc(x.c) + '</b><span class="sub" style="display:block;font-size:12.5px">' + esc(x.ci.div || '') + ' · ' + esc(x.ci.land || '') + '</span></td><td class="num">' + fmt2(x.ci.best[r]) + '</td><td class="num"><span class="gain">+' + fmt2(x.gain) + '</span></td><td class="num">' + sMoney(x.bal) + '</td><td class="num">' + x.rep.toLocaleString('da-DK') + '</td></tr>';
+    }).join('');
+    return card('Købere til dine spillere', '<div class="tctl"><label for="buySel">Spiller <select id="buySel">' + opts + '</select></label></div>' +
+      '<p class="hint">' + esc(p.n) + ' er bedst som ' + ROLE_SHORT[r].toLowerCase() + ' (' + fmt2(p.r[r]) + '). Listen viser klubber, hvor han ville blive den bedste på positionen, som har råd til ca. ' + money(fee) + ' og hans løn på ca. ' + fullMoney(wage) + ' pr. uge, og som han vil skifte til. Klubber i ' + esc(A.land) + ' står først, derefter efter omdømme.</p>' +
+      (t ? '<div class="tablescroll"><table class="ctable"><thead><tr><th>Klub</th><th class="num">Deres bedste</th><th class="num">Forbedring</th><th class="num">Saldo</th><th class="num">Omdømme</th></tr></thead><tbody>' + t + '</tbody></table></div><p class="hint">' + rows.length + ' klubber i alt. Prisen er spillets værdi af spilleren, før forhandling.</p>' : '<p>Ingen klubber både mangler ham og har råd. Prøv en anden spiller eller sænk prisen.</p>'), 'wide');
+  }
+
+  // ---------- 2. bid helper (in the player card) ----------
+  function bidHelper(p) {
+    if (!curClub || p.club === curClub) return '';
+    var b = curBudget(curClub), e = estFee(p), w = estWage(p);
+    var open = p.club ? Math.max(0, Math.round(e.fee * 0.75 / 5000) * 5000) : 0, max = p.club ? (p.rel > 0 && p.rel <= e.fee * 1.15 ? p.rel : Math.round(e.fee * 1.15 / 5000) * 5000) : 0;
+    var wMax = Math.round(Math.min(w * 1.2, b.top ? Math.max(w, b.top * 1.5) : w * 1.2) / 25) * 25;
+    var left = b.budget != null ? b.budget - e.fee : null, wLeft = b.room != null ? b.room - w : null;
+    var rows = [['Åbningsbud', p.club ? money(open) : 'Gratis (klubløs)'], ['Forventet pris', p.club ? money(e.fee) + (e.why ? ' (' + e.why + ')' : '') : '–'], ['Smertegrænse', p.club ? money(max) + (p.rel > 0 && max === p.rel ? ' (frikøbsklausul)' : '') : '–'],
+      ['Lønudspil pr. uge', fullMoney(Math.round(w * 0.9 / 25) * 25)], ['Forventet lønkrav', fullMoney(w)], ['Højeste løn du bør give', fullMoney(wMax)]];
+    if (left != null) rows.push(['Tilbage af budgettet', money(left) + (left < 0 ? ' (over budget)' : '')]);
+    if (wLeft != null) rows.push(['Tilbage af lønpladsen', fullMoney(wLeft) + ' pr. uge']);
+    return '<div><h3>Budhjælp for ' + esc(curClub) + '</h3><div class="facts">' + rows.map(function (x) { return '<div class="fact"><div class="k">' + x[0] + '</div><div class="v">' + x[1] + '</div></div>'; }).join('') + '</div>' +
+      '<p class="hint">Start lavt og gå op i små skridt. Smertegrænsen er 15 % over det anslåede. Lønnen bør ikke gå over 1,5 gange klubbens højeste løn, ellers bliver resten af truppen utilfreds.</p></div>';
+  }
+
+  // ---------- 3. loan market ----------
+  function viewLoans(club, A) {
+    var b = curBudget(club), crep = A.crep || 5000, rows = [];
+    data.players.forEach(function (p) {
+      if (!(p.ts & 2) || p.club === club || !p.club) return;
+      if (demandRep(p) - crep > 1500) return;
+      var el = eligible(p), best = null;
+      for (var i = 0; i < 7; i++) {
+        if (!el[i]) continue;
+        var d = A.depth[i], first = d[0] ? d[0].r[i] : 0, second = d[1] ? d[1].r[i] : 0;
+        if (p.r[i] > second && (!best || p.r[i] - first > best.gain)) best = { i: i, gain: p.r[i] - first, first: p.r[i] > first };
+      }
+      if (!best) return;
+      var w = p.wage || estWage(p);
+      rows.push({ p: p, b: best, w: w, af: b.room == null || w <= b.room ? 'ok' : w <= b.room * 1.25 ? 'maybe' : 'no' });
+    });
+    rows = rows.filter(function (x) { return x.af !== 'no'; }).sort(function (a, b) { return b.b.gain - a.b.gain; });
+    var t = rows.slice(0, 12).map(function (x) {
+      var p = x.p;
+      return '<tr data-pid="' + p.id + '"><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + esc(p.club) + '</td><td>' + ROLE_SHORT[x.b.i] + '</td><td class="num"><span class="sr" style="' + srStyle(p.r[x.b.i]) + '">' + fmt2(p.r[x.b.i]) + '</span></td><td class="num">' + (x.b.first ? '<span class="gain">+' + fmt2(x.b.gain) + '</span> førstevalg' : 'bredde') + '</td><td class="num">' + fullMoney(x.w) + '</td><td><span class="real ' + x.af + '">' + AFF[x.af] + '</span></td></tr>';
+    }).join('');
+    return card('Lejemarkedet', '<p class="hint">Spillere som deres klub har sat til leje, og som ville være førstevalg eller bredde hos jer. Der er ingen transfersum. Lønnen er hans nuværende løn, og den sammenlignes med lønpladsen. Spillere til leje accepterer oftere en mindre klub, så grænsen for omdømme er lempeligere end ved køb.</p>' +
+      (t ? '<div class="tablescroll"><table class="ctable"><thead><tr><th>Navn</th><th class="num">Alder</th><th>Klub</th><th>Bedst som</th><th class="num">Rating</th><th class="num">I forhold til truppen</th><th class="num">Løn/uge</th><th>Økonomi</th></tr></thead><tbody>' + t + '</tbody></table></div>' : '<p>Ingen spillere på leje-listen ville forbedre truppen lige nu.</p>'), 'wide');
+  }
+
+  // ---------- 4. talent hunt ----------
+  function viewTalentHunt(club, A) {
+    var b = curBudget(club), crep = A.crep || 5000, paMin = Math.max(A.topCA + 5, 120), tw = b.top;
+    var rows = data.players.filter(function (p) {
+      if (p.club === club || p.age == null || p.age > 20 || p.pa < paMin) return false;
+      if (demandRep(p) - crep > 750) return false;
+      return true;
+    }).map(function (p) { var e = estFee(p), w = estWage(p); return { p: p, fee: e.fee, w: w, af: afford(e.fee, w, b.budget, b.room, tw), per: (p.pa - A.topCA) / Math.max(25000, e.fee) * 100000 }; })
+      .filter(function (x) { return x.af !== 'no'; }).sort(function (a, b) { return (b.af === 'ok') - (a.af === 'ok') || b.per - a.per; }).slice(0, 15);
+    var t = rows.map(function (x) {
+      var p = x.p, r = bestRole(p);
+      return '<tr data-pid="' + p.id + '"><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + esc(p.club || 'Klubløs') + '</td><td>' + ROLE_SHORT[r] + '</td><td class="num">' + p.ca + ' → <span class="gain">' + p.pa + '</span></td><td class="num">' + (x.fee ? money(x.fee) : 'Gratis') + '</td><td class="num">' + fullMoney(x.w) + '</td><td class="num">' + fmt2(x.per) + '</td><td><span class="real ' + x.af + '">' + AFF[x.af] + '</span></td></tr>';
+    }).join('');
+    return card('Talentjagt', '<p class="hint">Spillere på højst 20 år med en Potential Ability på mindst ' + paMin + ', som vil komme til en klub med jeres omdømme. Sorteret efter "PA pr. £100k": hvor meget de kan blive bedre end jeres bedste spiller i dag (CA ' + A.topCA + ') i forhold til prisen. Jo senere i spillet, jo flere nye talenter er der at vælge mellem.</p>' +
+      (t ? '<div class="tablescroll"><table class="ctable"><thead><tr><th>Navn</th><th class="num">Alder</th><th>Klub</th><th>Bedst som</th><th class="num">CA → PA</th><th class="num">Anslået pris</th><th class="num">Lønkrav</th><th class="num">PA pr. £100k</th><th>Økonomi</th></tr></thead><tbody>' + t + '</tbody></table></div>' : '<p>Ingen talenter inden for budget og omdømme lige nu.</p>'), 'wide');
+  }
+
+  // ---------- 5. the squad in one and two years ----------
+  function projectCA(p, years) {
+    var ca = p.ca, age = p.age || 25;
+    for (var y = 1; y <= years; y++) {
+      var a = age + y;
+      if (a <= 23) ca += Math.max(0, (p.pa - ca) * 0.3);
+      else if (a <= 27) ca += Math.max(0, (p.pa - ca) * 0.15);
+      else if (a >= 33) ca -= 7; else if (a >= 30) ca -= 3;
+    }
+    return Math.round(Math.max(1, Math.min(Math.max(p.pa, p.ca), ca)));
+  }
+  function viewFuture(club, A) {
+    var gd = new Date((data.gameDate || '2001-08-01') + 'T00:00:00Z'), y0 = gd.getUTCFullYear() + (gd.getUTCMonth() >= 6 ? 1 : 0);
+    var horizons = [1, 2].map(function (k) { return { k: k, start: (y0 + k - 1) + '-07-01', label: (y0 + k - 1) + '/' + String(y0 + k).slice(2) }; });
+    var head = '<tr><th>Position</th><th>Nu</th>' + horizons.map(function (h) { return '<th>Sæson ' + h.label + '</th>'; }).join('') + '</tr>';
+    var warn = [];
+    var rows = [0, 1, 2, 3, 4, 5, 6].map(function (i) {
+      var now = A.depth[i];
+      var cells = horizons.map(function (h) {
+        var left = now.filter(function (p) { return p.exp && p.exp > h.start && !(p.age + h.k >= 35); });
+        var proj = left.map(function (p) { var f = projectCA(p, h.k) / Math.max(1, p.ca); return { p: p, r: p.r[i] * (0.6 + 0.4 * f) }; }).sort(function (a, b) { return b.r - a.r; });
+        var gone = now.filter(function (p) { return left.indexOf(p) < 0; });
+        var hole = proj.length < 2 || (now[0] && left.indexOf(now[0]) < 0);
+        if (hole) warn.push(ROLE_SHORT[i].toLowerCase() + ' i ' + h.label);
+        return '<td' + (hole ? ' style="background:color-mix(in srgb, var(--bad) 10%, transparent)"' : '') + '>' + (proj[0] ? '<b>' + esc(proj[0].p.n) + '</b> ' + fmt2(proj[0].r) : '<span class="sub">ingen</span>') + '<span class="sub" style="display:block;font-size:12.5px">' + proj.length + ' spillere' + (gone.length ? ', mister ' + gone.map(function (p) { var w = p.n.split(' '); return esc(w.length > 1 ? w[0][0] + '. ' + w.slice(-1)[0] : p.n); }).join(', ') : '') + '</span></td>';
+      }).join('');
+      return '<tr><td><b>' + ROLE_SHORT[i] + '</b></td><td>' + (now[0] ? esc(now[0].n) + ' ' + fmt2(now[0].r[i]) : '<span class="sub">ingen</span>') + '<span class="sub" style="display:block;font-size:12.5px">' + now.length + ' spillere</span></td>' + cells + '</tr>';
+    }).join('');
+    var uniq = warn.filter(function (w, k) { return warn.indexOf(w) === k; });
+    return card('Truppen om et og to år', '<p class="hint">Spillere med kontrakt, der udløber før sæsonstart, og spillere på 35 år eller mere er taget ud. Unge spillere vokser mod deres potentiale, og spillere over 30 falder lidt. Det er en grov fremskrivning, der kun regner med den nuværende trup.</p>' +
+      (uniq.length ? '<ul class="report">' + li('Huller på vej: ' + uniq.join(', ') + '. Forlæng kontrakter eller find afløsere i god tid.', 'warn') + '</ul>' : '') +
+      '<div class="tablescroll"><table class="ctable"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table></div>', 'wide');
+  }
+
+  // ---------- 6. rotation in busy periods ----------
+  function viewRotation(club, A) {
+    var fx = nextMatches(club).slice(0, 8);
+    if (fx.length < 2) return '';
+    var form = store.get('formation2', FORMS.aktuel ? 'aktuel' : '4-4-2'); if (!FORMS[form]) form = FORMS.aktuel ? 'aktuel' : '4-4-2';
+    var NF = ATTR.indexOf('Natural Fitness');
+    var cond = {}; A.squad.forEach(function (p) { cond[p.id] = p.cond != null ? p.cond : 100; });
+    var last = data.gameDate, plan = [];
+    fx.forEach(function (f) {
+      var days = Math.max(0, (new Date(f.d) - new Date(last)) / 864e5);
+      A.squad.forEach(function (p) { cond[p.id] = Math.min(100, cond[p.id] + days * (2.5 + p.a[NF] * 0.2)); });
+      var sq = A.squad.map(function (p) { var c = Object.create(p); c.cond = Math.round(cond[p.id]); return c; });
+      var xi = bestXI(sq, form, true).xi, on = {};
+      xi.forEach(function (x) { if (x.p) on[x.p.id] = 1; });
+      A.squad.forEach(function (p) { if (on[p.id]) cond[p.id] = Math.max(40, cond[p.id] - (p.pb[0] >= 15 ? 3 : 14 + (20 - p.a[NF]) * 0.6)); });
+      plan.push({ f: f, on: on });
+      last = f.d;
+    });
+    var used = A.squad.filter(function (p) { return plan.some(function (x) { return x.on[p.id]; }); }).sort(function (a, b) {
+      return plan.filter(function (x) { return x.on[b.id]; }).length - plan.filter(function (x) { return x.on[a.id]; }).length;
+    });
+    var head = '<tr><th>Spiller</th><th class="num">Nat. Fitness</th>' + plan.map(function (x) { var h = x.f.h === club; return '<th class="num" title="' + esc(x.f.comp) + '">' + dk(x.f.d).replace(/ \d{4}$/, '') + '<span class="sub" style="display:block;font-weight:400;text-transform:none">' + (h ? 'H' : 'U') + ' ' + esc((h ? x.f.a : x.f.h).split(' ')[0]) + '</span></th>'; }).join('') + '</tr>';
+    var rows = used.map(function (p) {
+      var n = plan.filter(function (x) { return x.on[p.id]; }).length;
+      return '<tr data-pid="' + p.id + '"><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.a[NF] + '</td>' + plan.map(function (x) { return '<td class="num" style="' + (x.on[p.id] ? 'color:var(--accent);font-weight:700' : 'color:var(--muted)') + '">' + (x.on[p.id] ? '●' : '·') + '</td>'; }).join('') + '</tr>';
+    }).join('');
+    var rested = A.squad.filter(function (p) { var n = plan.filter(function (x) { return x.on[p.id]; }).length; return n > 0 && n < plan.length && plan[0].on[p.id]; });
+    return card('Rotation i de næste ' + plan.length + ' kampe', '<p class="hint">● betyder start. Appen spiller kampene igennem: en markspiller mister kondition, når han spiller, og får den igen mellem kampene. Det går hurtigere jo højere Natural Fitness han har. Er han for træt, sættes en frisk spiller ind. Formationen er den, der er valgt under opstillingen.</p>' +
+      (rested.length ? '<ul class="report">' + li('Planlagte pauser for faste spillere: ' + rested.map(function (p) { var k = plan.findIndex(function (x) { return !x.on[p.id]; }); return pname(p) + ' (' + dk(plan[k].f.d).replace(/ \d{4}$/, '') + ')'; }).join(', ') + '.') + '</ul>' : '') +
+      '<div class="tablescroll"><table class="ctable"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table></div>', 'wide');
+  }
+
+  // ---------- 7. captain and set pieces ----------
+  function viewCaptains(club, A) {
+    var form = store.get('formation2', FORMS.aktuel ? 'aktuel' : '4-4-2'); if (!FORMS[form]) form = FORMS.aktuel ? 'aktuel' : '4-4-2';
+    var xi = bestXI(A.squad, form, false).xi.map(function (x) { return x.p; }).filter(Boolean);
+    var a = function (p, n) { var i = ATTR.indexOf(n); return i >= 0 ? p.a[i] : p.m[MENTAL.indexOf(n)]; };
+    var JOBS = [
+      ['Anfører', function (p) { return a(p, 'Influence') * 1.5 + a(p, 'Determination') + a(p, 'Pressure') * 0.5 + a(p, 'Teamwork') * 0.5 + Math.min(p.age, 30) * 0.1; }, ['Influence', 'Determination', 'Pressure']],
+      ['Straffespark', function (p) { return a(p, 'Penalties') * 2 + a(p, 'Pressure') + a(p, 'Finishing') * 0.5; }, ['Penalties', 'Pressure', 'Finishing']],
+      ['Frispark', function (p) { return a(p, 'Free Kicks') * 2 + a(p, 'Technique') + a(p, 'Long Shots') * 0.5; }, ['Free Kicks', 'Technique', 'Long Shots']],
+      ['Hjørnespark', function (p) { return a(p, 'Corners') * 2 + a(p, 'Crossing') + a(p, 'Technique') * 0.5; }, ['Corners', 'Crossing', 'Technique']],
+      ['Lange indkast', function (p) { return a(p, 'Throw Ins') * 1.5 + a(p, 'Strength'); }, ['Throw Ins', 'Strength']]
+    ];
+    var html = JOBS.map(function (j) {
+      var pool = j[0] === 'Lange indkast' ? xi.filter(function (p) { return p.pb[0] < 15; }) : xi;
+      var top = pool.slice().sort(function (x, y) { return j[1](y) - j[1](x); }).slice(0, 3);
+      return '<tr><td><b>' + j[0] + '</b></td>' + top.map(function (p, k) { return '<td data-pid="' + p.id + '" style="cursor:pointer">' + (k === 0 ? '<b>' + esc(p.n) + '</b>' : esc(p.n)) + '<span class="sub" style="display:block;font-size:12.5px">' + j[2].map(function (n) { return n + ' ' + a(p, n); }).join(', ') + '</span></td>'; }).join('') + '</tr>';
+    }).join('');
+    return card('Anfører og dødbolde', '<p class="hint">Valgt blandt de 11 i den anbefalede startopstilling. Første navn er førstevalget, de to næste er reserver, hvis han ikke spiller.</p><div class="tablescroll"><table class="ctable"><thead><tr><th>Opgave</th><th>1. valg</th><th>2. valg</th><th>3. valg</th></tr></thead><tbody>' + html + '</tbody></table></div>', 'wide');
+  }
+
+  // ---------- 8. compare players ----------
+  var compare = [];
+  function compareBar() {
+    var bar = $('cmpBar');
+    bar.hidden = !compare.length;
+    bar.innerHTML = '<span>' + compare.length + ' valgt til sammenligning</span><button class="btn primary" type="button" id="cmpOpen"' + (compare.length < 2 ? ' disabled' : '') + '>Sammenlign</button><button class="btn" type="button" id="cmpClear">Ryd</button>';
+  }
+  function toggleCompare(p) {
+    var k = compare.findIndex(function (x) { return x.id === p.id; });
+    if (k >= 0) compare.splice(k, 1); else { if (compare.length >= 3) compare.shift(); compare.push(p); }
+    compareBar();
+  }
+  function showCompare() {
+    var ps = compare.map(function (c) { return data.players.filter(function (x) { return x.id === c.id; })[0] || c; });
+    var row = function (lab, f, num, better) {
+      var v = ps.map(f), best = num ? Math.max.apply(null, v.map(function (x) { return typeof x === 'number' ? x : -1e9; })) : null;
+      return '<tr><td>' + lab + '</td>' + v.map(function (x) { var hi = num && better !== false && x === best && ps.length > 1; return '<td class="num"' + (hi ? ' style="color:var(--accent);font-weight:700"' : '') + '>' + (typeof x === 'number' && !Number.isInteger(x) ? fmt2(x) : esc(x == null ? '' : x)) + '</td>'; }).join('') + '</tr>';
+    };
+    var html = '<table class="ctable cmp"><thead><tr><th></th>' + ps.map(function (p) { return '<th class="num">' + esc(p.n) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      row('Klub', function (p) { return p.club || 'Klubløs'; }) + row('Position', function (p) { return p.pos; }) + row('Alder', function (p) { return p.age; }, true, false) +
+      row('Current Ability', function (p) { return p.ca; }, true) + row('Potential Ability', function (p) { return p.pa; }, true) + row('Scout Rating', function (p) { return p.sr; }, true) +
+      RATE_NAMES.map(function (n, i) { return row(n, function (p) { return p.r[i]; }, true); }).join('') +
+      row('Anslået pris', function (p) { return estFee(p).fee ? money(estFee(p).fee) : 'Gratis'; }) + row('Lønkrav', function (p) { return fullMoney(estWage(p)); }) + row('Kontrakt til', function (p) { return dk(p.exp); }) +
+      ATTR.map(function (n, i) { return row(n, function (p) { return p.a[i]; }, true, n !== 'Dirtiness' && n !== 'Injury Proneness'); }).join('') +
+      MENTAL.map(function (n, i) { return row(n, function (p) { return p.m[i]; }, true); }).join('') + '</tbody></table>';
+    $('cmpBody').innerHTML = html;
+    $('cmpDlg').hidden = false;
+  }
+  document.addEventListener('click', function (e) {
+    if (e.target.id === 'cmpOpen') showCompare();
+    else if (e.target.id === 'cmpClear') { compare = []; compareBar(); }
+    else if (e.target.id === 'cmpClose' || e.target.id === 'cmpDlg') $('cmpDlg').hidden = true;
+    else if (e.target.id === 'dCmp' && drawerP) { toggleCompare(drawerP); e.target.textContent = compare.some(function (x) { return x.id === drawerP.id; }) ? 'Fjern fra sammenligning' : 'Tilføj til sammenligning'; }
+  });
+
+  // ---------- 9. watchlist ----------
+  function watchState() {
+    var now = { d: data.gameDate, p: {} };
+    data.players.forEach(function (p) { if (stars.has(p.id)) now.p[p.id] = [p.n, p.ca, p.val, p.ts, p.exp, p.club]; });
+    var prev = null;
+    if (prevData && prevData.gameDate < data.gameDate && prevData.players[0] && 'ts' in prevData.players[0]) {
+      prev = { d: prevData.gameDate, p: {}, src: 'det forrige gemte spil i mappen' };
+      prevData.players.forEach(function (p) { if (stars.has(p.id)) prev.p[p.id] = [p.n, p.ca, p.val, p.ts, p.exp, p.club]; });
+    } else if (data !== SAMPLE) {
+      var st = store.get('watch', null);
+      if (!st || !st.cur) store.set('watch', { cur: now });
+      else {
+        if (st.cur.d < data.gameDate) { st = { prev: st.cur, cur: now }; store.set('watch', st); }
+        else if (st.cur.d === data.gameDate) { st.cur = now; store.set('watch', st); }
+        if (st.prev && st.prev.d < data.gameDate) { prev = st.prev; prev.src = 'sidste gang du åbnede et gemt spil her'; }
+      }
+    }
+    return { now: now, prev: prev };
+  }
+  function watchEvents() {
+    var w = watchState(), ev = [];
+    if (!w.prev) return { ev: ev, w: w };
+    data.players.forEach(function (p) {
+      if (!stars.has(p.id)) return;
+      var o = w.prev.p[p.id]; if (!o) return;
+      if ((p.ts & 9) && !(o[3] & 9)) ev.push([p, 'er sat på transferlisten']);
+      if ((p.ts & 2) && !(o[3] & 2)) ev.push([p, 'er sat til leje']);
+      if (o[5] && !p.club) ev.push([p, 'er blevet klubløs']);
+      else if (o[5] !== p.club) ev.push([p, 'er skiftet til ' + esc(p.club || 'ingen klub')]);
+      var m = monthsTo(p.exp), mo = o[4] ? (new Date(o[4]) - new Date(w.prev.d)) / (864e5 * 30.44) : null;
+      if (m != null && m <= 12 && (mo == null || mo > 12)) ev.push([p, 'er i sit sidste kontraktår (til ' + dk(p.exp) + ')']);
+      if (p.ca - o[1] >= 3) ev.push([p, 'er gået ' + (p.ca - o[1]) + ' frem i CA']);
+    });
+    return { ev: ev, w: w };
+  }
+  function viewWatch(club, A) {
+    var list = data.players.filter(function (p) { return stars.has(p.id); });
+    if (!list.length) return card('Din ønskeliste', '<p class="hint">Markér spillere med ★ i spillersøgningen eller på spillerkortet. Så følger appen dem fra gemt spil til gemt spil og siger til, når de bliver transferlistet, kommer ind i sidste kontraktår eller går frem.</p>', 'wide');
+    var we = watchEvents(), b = curBudget(club);
+    var evHtml = we.w.prev ? (we.ev.length ? '<ul class="report">' + we.ev.map(function (x) { return li(pname(x[0]) + ' ' + x[1] + '.', 'warn'); }).join('') + '</ul>' : '<p class="hint">Ingen ændringer siden ' + dk(we.w.prev.d) + '.</p>') : '<p class="hint">Ændringer vises, når du åbner et nyere gemt spil.</p>';
+    var rows = list.sort(function (a, b) { return b.sr - a.sr; }).map(function (p) {
+      var e = estFee(p), w = estWage(p), af = afford(e.fee, w, b.budget, b.room, b.top), m = monthsTo(p.exp);
+      return '<tr data-pid="' + p.id + '"><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + esc(p.club || 'Klubløs') + '</td><td class="num">' + fmt2(p.sr) + '</td><td>' + (tsLabel(p.ts) || '<span class="sub">–</span>') + '</td><td' + (m != null && m <= 12 ? ' style="color:var(--bad);font-weight:600"' : '') + '>' + dk(p.exp) + '</td><td class="num">' + (e.fee ? money(e.fee) : 'Gratis') + '</td><td><span class="real ' + af + '">' + AFF[af] + '</span></td></tr>';
+    }).join('');
+    return card('Din ønskeliste (' + list.length + ')', evHtml + '<div class="tablescroll"><table class="ctable"><thead><tr><th>Navn</th><th class="num">Alder</th><th>Klub</th><th class="num">Rating</th><th>Transfer</th><th>Kontrakt til</th><th class="num">Anslået pris</th><th>Økonomi</th></tr></thead><tbody>' + rows + '</tbody></table></div>', 'wide');
+  }
+
+  // ---------- 10. career ----------
+  function careerLog(club, A) {
+    var log = store.get('career', []);
+    if (data === SAMPLE) return log;
+    var tb = tableFor(A.div), pos = tb ? tb.map(function (r) { return r.club; }).indexOf(club) : -1, fc = forecast(club, A), f = (data.fin || {})[club];
+    var me = fc.rows.filter(function (r) { return r.club === club; })[0];
+    var entry = { d: data.gameDate, club: club, div: A.div, pos: pos >= 0 ? pos + 1 : null, pl: pos >= 0 ? tb[pos].pl : null, pts: pos >= 0 ? tb[pos].pts : null, proj: fc.ourProjRank, str: me ? Math.round(me.s * 10) / 10 : null, bal: f ? f.balance : null, val: A.squad.reduce(function (s, p) { return s + p.val; }, 0), mgr: managerRep() };
+    log = log.filter(function (x) { return x.d !== entry.d; }); log.push(entry);
+    log.sort(function (a, b) { return a.d < b.d ? -1 : 1; });
+    store.set('career', log.slice(-60));
+    return log;
+  }
+  function managerRep() {
+    var s = (data.staff || []).filter(function (x) { return x.job === 5 && x.club === data.humanClub; })[0];
+    return s ? s.rep : null;
+  }
+  function viewCareer(club, A) {
+    if (club !== data.humanClub) return card('Din karriere', '<p class="hint">Karrieren følges for den klub, du styrer i spillet (' + esc(data.humanClub || 'ukendt') + ').</p>', 'wide');
+    var log = careerLog(club, A);
+    if (!log.length) return card('Din karriere', '<p class="hint">Karrieren bliver gemt, hver gang du åbner et af dine gemte spil. Den vises, når du åbner dine egne gemte spil.</p>', 'wide');
+    var mx = Math.max.apply(null, log.map(function (x) { return x.str || 0; })) || 1;
+    var rows = log.slice().reverse().map(function (x) {
+      return '<tr><td>' + dk(x.d) + '</td><td><b>' + esc(x.club) + '</b><span class="sub" style="display:block;font-size:12.5px">' + esc(x.div || '') + '</span></td><td class="num">' + (x.pos ? x.pos + '.' : '–') + '</td><td class="num">' + (x.pts != null ? x.pts + ' (' + x.pl + ' k.)' : '–') + '</td><td class="num">' + (x.proj || '–') + '.</td><td><div class="proj"><i style="width:' + ((x.str || 0) / mx * 100).toFixed(1) + '%"></i><b>' + (x.str != null ? fmt2(x.str) : '–') + '</b></div></td><td class="num">' + (x.bal != null ? sMoney(x.bal) : '–') + '</td><td class="num">' + money(x.val) + '</td><td class="num">' + (x.mgr != null ? x.mgr.toLocaleString('da-DK') : '–') + '</td></tr>';
+    }).join('');
+    return card('Din karriere', '<p class="hint">Et punkt for hvert gemt spil, du har åbnet i denne browser. Styrke er gennemsnitsratingen for den bedste 4-4-2.</p><div class="tablescroll"><table class="ctable"><thead><tr><th>Spildato</th><th>Klub</th><th class="num">Placering</th><th class="num">Point</th><th class="num">Prognose</th><th>Styrke</th><th class="num">Saldo</th><th class="num">Truppens værdi</th><th class="num">Dit omdømme</th></tr></thead><tbody>' + rows + '</tbody></table></div>', 'wide');
+  }
+  function viewJobs(club, A) {
+    var rep = managerRep();
+    if (rep == null) return card('Ledige managerjob', '<p class="hint">Dit omdømme som manager kan ikke aflæses i dette datasæt. Åbn dit eget gemte spil.</p>', 'wide');
+    var withMgr = data.mgrClubs || {}; if (!data.mgrClubs) (data.staff || []).forEach(function (s) { if (s.job === 5 && s.club) withMgr[s.club] = 1; });
+    var idx = clubIndex(), rows = [];
+    Object.keys(idx).forEach(function (c) {
+      if (c === club || withMgr[c] || idx[c].n < 16 || !idx[c].div) return;
+      var cr = (data.clubRep || {})[c] || 0, f = (data.fin || {})[c];
+      var real = cr <= rep ? 'ok' : cr <= rep + 1000 ? 'maybe' : 'no';
+      if (real === 'no') return;
+      rows.push({ c: c, ci: idx[c], rep: cr, real: real, bal: f ? f.balance : null });
+    });
+    rows.sort(function (a, b) { return b.rep - a.rep; });
+    var t = rows.slice(0, 15).map(function (x) {
+      return '<tr><td><b>' + esc(x.c) + '</b></td><td>' + esc(x.ci.div) + '</td><td>' + esc(x.ci.land) + '</td><td class="num">' + x.rep.toLocaleString('da-DK') + '</td><td class="num">' + Math.round(x.ci.ca) + '</td><td class="num">' + (x.bal != null ? sMoney(x.bal) : '–') + '</td><td><span class="real ' + x.real + '">' + (x.real === 'ok' ? 'Realistisk' : 'Måske') + '</span></td></tr>';
+    }).join('');
+    return card('Ledige managerjob', '<p class="hint">Klubber, der ikke har en manager i det gemte spil. Dit omdømme som manager er ' + rep.toLocaleString('da-DK') + ', og ' + esc(club) + ' har ' + ((data.clubRep || {})[club] || 0).toLocaleString('da-DK') + '. "Realistisk" betyder, at klubbens omdømme ikke er højere end dit, "Måske" at det er op til 1.000 over. Grænserne er et skøn, og spillet kan have besat stillingen, siden du gemte.</p>' +
+      (t ? '<div class="tablescroll"><table class="ctable"><thead><tr><th>Klub</th><th>Division</th><th>Land</th><th class="num">Omdømme</th><th class="num">Gns. CA</th><th class="num">Saldo</th><th>Chance</th></tr></thead><tbody>' + t + '</tbody></table></div>' : '<p>Ingen ledige job i klubber, der realistisk vil have dig lige nu.</p>'), 'wide');
+  }
+
   function renderTab() {
     if (!data || !curClub) return;
     ensureTactic();
@@ -1924,10 +2266,11 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     var top = '', bottom = '';
     try {
       if (aSub === 'overblik') top = viewReport(club, A);
-      else if (aSub === 'kamp') top = viewMatch(club, A) + viewLineup(club, A);
+      else if (aSub === 'kamp') top = viewMatch(club, A) + viewLineup(club, A) + viewRotation(club, A) + viewCaptains(club, A);
       else if (aSub === 'trup') bottom = viewForm(club, A);
-      else if (aSub === 'transfers') { top = viewPlan(club, A); bottom = viewContracts(club, A, 'sell'); }
-      else if (aSub === 'kontrakter') top = viewContracts(club, A, 'advice') + viewYouth(club, A);
+      else if (aSub === 'transfers') { top = viewPlan(club, A) + viewLoans(club, A); bottom = viewContracts(club, A, 'sell') + viewBuyers(club, A); }
+      else if (aSub === 'kontrakter') top = viewFuture(club, A) + viewContracts(club, A, 'advice') + viewYouth(club, A) + viewTalentHunt(club, A);
+      else if (aSub === 'liste') top = viewWatch(club, A) + viewCareer(club, A) + viewJobs(club, A);
       else if (aSub === 'klub') top = viewFinance(club, A) + viewSeason(club, A);
       else if (aSub === 'stab') top = viewStaffPlan(club, A) + viewTraining(club, A);
     } catch (err) { top = card('Fejl', '<p>Denne del kunne ikke vises: ' + esc(err.message) + '</p>', 'wide'); }
