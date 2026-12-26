@@ -1154,6 +1154,14 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     lrCache = out; lrData = data; return out;
   }
   function clubCell(p) { return esc(p.club || 'Klubløs') + (p.loanFrom ? '<small style="display:block">lejet fra ' + esc(p.loanFrom) + '</small>' : ''); }
+  var drCache = null, drData = null;
+  function divReps() {
+    if (drData === data && drCache) return drCache;
+    var clubDiv = {}, sets = {}, div = {};
+    data.players.forEach(function (p) { if (p.club && p.div) { clubDiv[p.club] = p.div; (sets[p.div] = sets[p.div] || {})[p.club] = 1; } });
+    Object.keys(sets).forEach(function (k) { var cl = Object.keys(sets[k]); div[k] = cl.reduce(function (s, x) { return s + ((data.clubRep || {})[x] || 0); }, 0) / cl.length; });
+    drCache = { clubDiv: clubDiv, div: div }; drData = data; return drCache;
+  }
   function boardFee(club) {
     var bd = store.get('board.' + club, null), f = (data.fin || {})[club];
     if (bd && bd.fee != null) return bd.fee;
@@ -1168,8 +1176,10 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     if (refused[p.id]) return 'Har sagt nej til jer (' + dk(refused[p.id].d) + ')';
     if (!opts.noRep && demandRep(p) - crep > (opts.margin != null ? opts.margin : 750)) return 'For højt omdømme i forhold til klubben';
     if (land && p.nat !== land && p.nat2 !== land && (p.loanFrom ? p.loanFromN : p.clubN) !== land) {
-      // a move abroad needs Adaptability 10, plus 1 per 400 the league he leaves is above yours (calibrated on Henderson, Kaczmarski and Ömür, OB 2027)
-      var lr = leagueReps(), from = lr[p.loanFrom ? p.loanFromN : p.club ? p.clubN : p.nat], to = lr[land], need = 10 + (from && to ? Math.max(0, from - to) / 400 : 0);
+      // a move abroad needs Adaptability 10, plus 1 per 400 the division he leaves is above yours
+      // (fits Henderson, Kaczmarski, Ömür, Pereira Cardoso refusing and Diakité accepting, OB 2027)
+      var dr = divReps(), ownClub = p.loanFrom || p.club, fromDiv = ownClub ? dr.clubDiv[ownClub] : null, ourDiv = dr.clubDiv[club];
+      var from = fromDiv ? dr.div[fromDiv] : leagueReps()[p.nat], to = ourDiv ? dr.div[ourDiv] : leagueReps()[land], need = 10 + (from && to ? Math.max(0, from - to) / 400 : 0);
       if ((p.m[0] || 10) < need) return 'Bekymret for sprog og kultur (Adaptability ' + p.m[0] + ', kræver ' + Math.ceil(need) + ')';
     }
     if (!opts.noRole && p.club && !p.loanFrom && (p.ss === 1 || p.ss === 2) && !(p.ts & 11) && ((data.clubRep || {})[p.club] || 0) >= crep * 0.65) return 'Glad for sin rolle i ' + p.club;
