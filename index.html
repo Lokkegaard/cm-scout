@@ -1141,6 +1141,17 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     if (refused[p.id]) delete refused[p.id]; else refused[p.id] = { n: p.n, d: data.gameDate || '' };
     store.set('refused', refused);
   }
+  var lrCache = null, lrData = null;
+  function leagueReps() {
+    if (lrData === data && lrCache) return lrCache;
+    var div = {}, out = {};
+    data.players.forEach(function (p) { if (p.club && p.div && p.clubN) { var k = p.clubN + '|' + p.div; (div[k] = div[k] || {})[p.club] = 1; } });
+    Object.keys(div).forEach(function (k) {
+      var n = k.split('|')[0], cl = Object.keys(div[k]), avg = cl.reduce(function (s, x) { return s + ((data.clubRep || {})[x] || 0); }, 0) / cl.length;
+      if (!(n in out) || avg > out[n]) out[n] = avg;
+    });
+    lrCache = out; lrData = data; return out;
+  }
   function boardFee(club) {
     var bd = store.get('board.' + club, null), f = (data.fin || {})[club];
     if (bd && bd.fee != null) return bd.fee;
@@ -1154,7 +1165,11 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     var crep = (data.clubRep || {})[club] || 0;
     if (refused[p.id]) return 'Har sagt nej til jer (' + dk(refused[p.id].d) + ')';
     if (!opts.noRep && demandRep(p) - crep > (opts.margin != null ? opts.margin : 750)) return 'For højt omdømme i forhold til klubben';
-    if (land && p.nat !== land && p.nat2 !== land && (p.m[0] || 10) < 10) return 'Bekymret for sprog og kultur (Adaptability ' + p.m[0] + ')';
+    if (land && p.nat !== land && p.nat2 !== land && p.clubN !== land) {
+      // a move abroad needs Adaptability 10, plus 1 per 400 the league he leaves is above yours (calibrated on Henderson, Kaczmarski and Ömür, OB 2027)
+      var lr = leagueReps(), from = lr[p.club ? p.clubN : p.nat], to = lr[land], need = 10 + (from && to ? Math.max(0, from - to) / 400 : 0);
+      if ((p.m[0] || 10) < need) return 'Bekymret for sprog og kultur (Adaptability ' + p.m[0] + ', kræver ' + Math.ceil(need) + ')';
+    }
     if (!opts.noRole && p.club && (p.ss === 1 || p.ss === 2) && !(p.ts & 11) && ((data.clubRep || {})[p.club] || 0) >= crep * 0.65) return 'Glad for sin rolle i ' + p.club;
     if (!opts.noRole && p.club && p.joined && !(p.ts & 9) && p.ss !== 7 && data.gameDate && (new Date(data.gameDate) - new Date(p.joined)) / 864e5 < 183) return p.club + ' har lige købt ham (' + dk(p.joined) + ')';
     return '';
