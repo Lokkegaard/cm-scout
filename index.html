@@ -1083,11 +1083,12 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     var c = lastTargets, budget = num('tVal'), room = num('tWage'), maxAge = num('tAge'), avail = $('tAvail').checked, only = $('tAfford').checked, lim = addDays(data.gameDate || '2001-08-01', 365);
     var fin = (data.fin || {})[c.name], top = fin ? fin.topWage : null;
     $('cTargets').innerHTML = '<p class="hint">Prisen er et skøn ud fra spillerens værdi, trupstatus, transferstatus og hvor lang kontrakt han har. Lønkravet bygger på hans nuværende løn og hvad spillere med samme omdømme tjener i spillet. Et lønkrav på mere end 1,5 gange jeres højeste løn markeres som stramt, og over 2,5 gange som for dyrt, fordi det skaber uro i truppen. Den endelige pris og løn afgøres i forhandlingen.</p>' + c.weak.map(function (i) {
-      var floor = c.best[i] ? c.best[i].r[i] : 0, hidden = 0;
+      var floor = c.best[i] ? c.best[i].r[i] : 0, hidden = 0, unwilling = 0;
       var list = data.players.filter(function (p) {
         if (p.club === c.name || !eligible(p)[i] || p.r[i] <= floor + 1) return false;
         if (maxAge != null && (p.age == null || p.age > maxAge)) return false;
         if (avail && !((p.ts & 11) || (p.exp && p.exp <= lim))) return false;
+        if (refusal(p, c.name, c.land)) { unwilling++; return false; }
         return true;
       }).map(function (p) { return { p: p, cc: costCells(p, budget, room, top) }; }).filter(function (x) {
         if (only && x.cc.af !== 'ok') { hidden++; return false; }
@@ -1101,7 +1102,8 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
         '<button type="button" class="linkbtn" data-show="' + i + '" data-min="' + (floor + 1) + '">Vis alle ' + list.length + ' i spillerlisten</button></div>' +
         (rows ? '<div class="tablescroll"><table class="ctable"><thead><tr><th>Navn</th><th class="num">Alder</th><th>Klub</th><th class="num">Rating</th><th class="num">Anslået pris</th><th class="num">Lønkrav/uge</th><th>Økonomi</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
           : '<p class="hint">Ingen bedre spillere inden for budgettet. Hæv transferbudget, lønplads eller alder, eller fjern fluebenet ved "Kun spillere I har råd til".</p>') +
-        (hidden ? '<p class="hint">' + hidden + ' bedre spillere er skjult, fordi I ikke har råd til dem.</p>' : '') + '</div>';
+        (hidden ? '<p class="hint">' + hidden + ' bedre spillere er skjult, fordi I ikke har råd til dem.</p>' : '') +
+        (unwilling ? '<p class="hint">' + unwilling + ' bedre spillere er skjult, fordi de ikke vil forhandle med jer: for højt omdømme, bekymret for sprog og kultur, eller glad for deres rolle i klubben.</p>' : '') + '</div>';
     }).join('');
   }
   var planT;
@@ -1119,6 +1121,16 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
   var freeMode = 'now';
   function seasonEnd(gd) { var d = new Date((gd || '2001-08-01') + 'T00:00:00Z'); var y = d.getUTCFullYear() + (d.getUTCMonth() >= 6 ? 1 : 0); return y + '-06-30'; }
   function demandRep(p) { return p.rep + ((p.m[1] || 10) - 10) * 60; } // Ambition (1-20) moves the bar
+  // Reasons a player refuses to talk, as CM 01/02 words them: "concerned about the difference in language and lifestyle"
+  // (foreign move, low Adaptability) and "very happy with his role" (key player at a club at least as big as yours).
+  function refusal(p, club, land, opts) {
+    opts = opts || {};
+    var crep = (data.clubRep || {})[club] || 0;
+    if (!opts.noRep && demandRep(p) - crep > (opts.margin != null ? opts.margin : 750)) return 'For højt omdømme i forhold til klubben';
+    if (land && p.nat !== land && p.nat2 !== land && (p.m[0] || 10) < 10) return 'Bekymret for sprog og kultur (Adaptability ' + p.m[0] + ')';
+    if (!opts.noRole && p.club && (p.ss === 1 || p.ss === 2) && !(p.ts & 11) && ((data.clubRep || {})[p.club] || 0) >= crep * 0.8) return 'Glad for sin rolle i ' + p.club;
+    return '';
+  }
   function renderFree() {
     if (!lastTargets || !data) return;
     var c = lastTargets, crep = (data.clubRep || {})[c.name], margin = +$('frStrict').value, maxAge = num('frAge'), showAll = $('frShowAll').checked, home = $('frHome').checked && c.land;
@@ -1149,10 +1161,10 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
         var g = p.r[i] - first;
         if (p.r[i] > second && (bestGain == null || g > bestGain)) { bestGain = g; role = i; kind = p.r[i] > first ? 'first' : 'depth'; }
       }
-      var over = demandRep(p) - crep;
-      var real = over <= 0 ? 'ok' : over <= margin ? 'maybe' : 'no';
+      var over = demandRep(p) - crep, why = refusal(p, c.name, c.land, { noRep: true });
+      var real = why ? 'no' : over <= 0 ? 'ok' : over <= margin ? 'maybe' : 'no';
       var wd = estWage(p);
-      return { p: p, gain: bestGain, role: role, kind: kind, real: real, over: over, wage: wd, af: afford(0, wd, null, room, finF ? finF.topWage : null) };
+      return { p: p, gain: bestGain, role: role, kind: kind, real: real, over: over, why: why, wage: wd, af: afford(0, wd, null, room, finF ? finF.topWage : null) };
     }).filter(function (x) {
       if (x.role < 0) return false;
       if (onlyAff && x.af !== 'ok') { hiddenCost++; return false; }
@@ -1171,13 +1183,13 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
         '<td>' + ROLE_SHORT[i] + '</td><td class="num"><span class="sr" style="' + srStyle(p.r[i]) + '">' + fmt2(p.r[i]) + '</span></td>' +
         '<td class="num">' + (x.kind === 'talent' ? 'CA ' + p.ca + ' → <span class="gain">PA ' + p.pa + '</span>' : x.kind === 'first' ? '<span class="gain">+' + fmt2(x.gain) + '</span> ny førstevalg' : 'bredde') + '</td>' +
         '<td class="num cost">' + fullMoney(x.wage) + (finF && x.wage > finF.topWage ? '<small>ny topløn</small>' : '') + '</td><td><span class="real ' + x.af + '">' + AFF[x.af] + '</span></td>' +
-        '<td class="num">' + p.rep.toLocaleString('da-DK') + '</td><td><span class="real ' + x.real + '" title="Omdømme justeret for ambition: ' + (x.over > 0 ? '+' : '') + Math.round(x.over) + ' i forhold til klubben">' + REAL[x.real] + '</span></td></tr>';
+        '<td class="num">' + p.rep.toLocaleString('da-DK') + '</td><td><span class="real ' + x.real + '" title="' + esc(x.why || 'Omdømme justeret for ambition: ' + (x.over > 0 ? '+' : '') + Math.round(x.over) + ' i forhold til klubben') + '">' + REAL[x.real] + '</span>' + (x.why ? '<small style="display:block">' + esc(x.why) + '</small>' : '') + '</td></tr>';
     }).join('');
     $('cFree').innerHTML = (rows ? '<table class="ctable"><thead><tr><th>Navn</th><th class="num">Alder</th><th>Position</th><th>Nation</th>' +
       (freeMode === 'now' ? '' : '<th>Klub nu</th><th>Udløber</th>') +
       '<th>Bedst som</th><th class="num">Rating</th><th class="num">' + (talent ? 'Evne nu → potentiale' : 'I forhold til truppen') + '</th><th class="num">Lønkrav/uge</th><th>Økonomi</th><th class="num">Omdømme</th><th>Vil han komme?</th></tr></thead><tbody>' + rows + '</tbody></table>'
       : '<p class="hint">' + (talent ? 'Ingen unge talenter inden for de valgte grænser.' : 'Ingen spillere ville forbedre truppen inden for de valgte grænser.') + '</p>') +
-      (hidden ? '<p class="hint">' + hidden + ' spillere er sorteret fra, fordi deres omdømme er for højt i forhold til klubben.</p>' : '') +
+      (hidden ? '<p class="hint">' + hidden + ' spillere er sorteret fra, fordi de ikke vil komme: for højt omdømme, bekymret for sprog og kultur, eller glad for deres rolle.</p>' : '') +
       (hiddenCost ? '<p class="hint">' + hiddenCost + ' spillere er sorteret fra, fordi deres lønkrav ikke passer ind i lønbudgettet eller lønstrukturen.</p>' : '') +
       (talent ? '<p class="hint">Talenter: højst 21 år og med en Potential Ability over ' + paMin + ', som er den højeste Current Ability i truppen i dag. De kan altså blive bedre end jeres bedste spiller nu. Sorteret efter PA. Spillere under 24 med udløbende kontrakt kan koste kompensation til den gamle klub.</p>'
               : '<p class="hint">"Ny førstevalg": bedre end klubbens bedste på positionen. "Bredde": bedre end nummer to. Lønkravet er anslået ud fra spillerens omdømme og nuværende løn.</p>');
@@ -1848,7 +1860,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
       return data.players.filter(function (p) {
         if (p.club === club || !eligible(p)[i] || p.r[i] <= floor + 1) return false;
         if (maxAge != null && (p.age == null || p.age > maxAge)) return false;
-        return demandRep(p) - crep <= 750;
+        return !refusal(p, club, A.land);
       }).map(function (p) { return { p: p, i: i, gain: p.r[i] - floor, fee: estFee(p).fee, wage: estWage(p) }; })
         .filter(function (x) { return x.fee <= B && x.wage <= R && (!top || x.wage <= top * 1.5); })
         .sort(function (a, b) { return b.gain - a.gain || a.fee - b.fee; }).slice(0, 14);
@@ -1967,7 +1979,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
       var ci = idx[c], f = (data.fin || {})[c], cw = (data.clubWages || {})[c];
       if (!f || ci.n < 11 || ci.best[r] >= p.r[r]) return;
       var crep = (data.clubRep || {})[c] || 0;
-      if (demandRep(p) - crep > 750) return;                  // the player would not go there
+      if (refusal(p, c, ci.land)) return;                       // the player would not go there
       if (f.balance < fee * 0.8) return;                        // cannot pay
       var room = cw != null ? f.wageBudget - cw : 0;
       if (room < wage * 0.9) return;                            // no room for his wage
@@ -2005,7 +2017,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     var b = curBudget(club), crep = A.crep || 5000, rows = [];
     data.players.forEach(function (p) {
       if (!(p.ts & 2) || p.club === club || !p.club) return;
-      if (demandRep(p) - crep > 1500) return;
+      if (refusal(p, club, A.land, { margin: 1500, noRole: true })) return;
       var el = eligible(p), best = null;
       for (var i = 0; i < 7; i++) {
         if (!el[i]) continue;
@@ -2030,8 +2042,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     var b = curBudget(club), crep = A.crep || 5000, paMin = Math.max(A.topCA + 5, 120), tw = b.top;
     var rows = data.players.filter(function (p) {
       if (p.club === club || p.age == null || p.age > 20 || p.pa < paMin) return false;
-      if (demandRep(p) - crep > 750) return false;
-      return true;
+      return !refusal(p, club, A.land);
     }).map(function (p) { var e = estFee(p), w = estWage(p); return { p: p, fee: e.fee, w: w, af: afford(e.fee, w, b.budget, b.room, tw), per: (p.pa - A.topCA) / Math.max(25000, e.fee) * 100000 }; })
       .filter(function (x) { return x.af !== 'no'; }).sort(function (a, b) { return (b.af === 'ok') - (a.af === 'ok') || b.per - a.per; }).slice(0, 15);
     var t = rows.map(function (x) {
