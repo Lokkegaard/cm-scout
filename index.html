@@ -948,7 +948,9 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
       }).join('') + '</div>';
     }).join('') + '</div>';
     drawerP = p;
-    html = '<div><button class="btn" type="button" id="dCmp">' + (compare.some(function (x) { return x.id === p.id; }) ? 'Fjern fra sammenligning' : 'Tilføj til sammenligning') + '</button></div>' + bidHelper(p) + html;
+    html = '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="dCmp">' + (compare.some(function (x) { return x.id === p.id; }) ? 'Fjern fra sammenligning' : 'Tilføj til sammenligning') + '</button>' +
+      (p.club !== curClub ? '<button class="btn" type="button" id="dRef">' + (refused[p.id] ? 'Fortryd: han har sagt nej' : 'Han vil ikke forhandle') + '</button>' : '') + '</div>' +
+      (refused[p.id] ? '<p class="hint">Han har sagt nej til jer, så appen foreslår ham ikke længere.</p>' : '') + bidHelper(p) + html;
     $('dBody').innerHTML = html;
     $('drawer').classList.add('open');
   }
@@ -1134,6 +1136,11 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
   // ---------- free transfers ----------
   var freeMode = 'now';
   function seasonEnd(gd) { var d = new Date((gd || '2001-08-01') + 'T00:00:00Z'); var y = d.getUTCFullYear() + (d.getUTCMonth() >= 6 ? 1 : 0); return y + '-06-30'; }
+  var refused = store.get('refused', {}) || {};
+  function toggleRefused(p) {
+    if (refused[p.id]) delete refused[p.id]; else refused[p.id] = { n: p.n, d: data.gameDate || '' };
+    store.set('refused', refused);
+  }
   function boardFee(club) {
     var bd = store.get('board.' + club, null), f = (data.fin || {})[club];
     if (bd && bd.fee != null) return bd.fee;
@@ -1145,6 +1152,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
   function refusal(p, club, land, opts) {
     opts = opts || {};
     var crep = (data.clubRep || {})[club] || 0;
+    if (refused[p.id]) return 'Har sagt nej til jer (' + dk(refused[p.id].d) + ')';
     if (!opts.noRep && demandRep(p) - crep > (opts.margin != null ? opts.margin : 750)) return 'For højt omdømme i forhold til klubben';
     if (land && p.nat !== land && p.nat2 !== land && (p.m[0] || 10) < 10) return 'Bekymret for sprog og kultur (Adaptability ' + p.m[0] + ')';
     if (!opts.noRole && p.club && (p.ss === 1 || p.ss === 2) && !(p.ts & 11) && ((data.clubRep || {})[p.club] || 0) >= crep * 0.65) return 'Glad for sin rolle i ' + p.club;
@@ -2200,6 +2208,8 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
   document.addEventListener('click', function (e) {
     if (e.target.id === 'cmpOpen') showCompare();
     else if (e.target.id === 'cmpClear') { compare = []; compareBar(); }
+    else if (e.target.id === 'dRef' && drawerP) { toggleRefused(drawerP); showPlayer(drawerP); renderTargets(); renderFree(); if (curClub) renderTab(); }
+    else if (e.target.closest && e.target.closest('[data-unref]')) { delete refused[e.target.closest('[data-unref]').getAttribute('data-unref')]; store.set('refused', refused); renderTargets(); renderFree(); renderTab(); }
     else if (e.target.id === 'cmpClose' || e.target.id === 'cmpDlg') $('cmpDlg').hidden = true;
     else if (e.target.id === 'dCmp' && drawerP) { toggleCompare(drawerP); e.target.textContent = compare.some(function (x) { return x.id === drawerP.id; }) ? 'Fjern fra sammenligning' : 'Tilføj til sammenligning'; }
   });
@@ -2238,6 +2248,12 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
       if (p.ca - o[1] >= 3) ev.push([p, 'er gået ' + (p.ca - o[1]) + ' frem i CA']);
     });
     return { ev: ev, w: w };
+  }
+  function viewRefused() {
+    var ids = Object.keys(refused);
+    if (!ids.length) return '';
+    var rows = ids.map(function (id) { var x = refused[id]; return '<tr><td><b>' + esc(x.n) + '</b></td><td>' + dk(x.d) + '</td><td><button class="linkbtn" type="button" data-unref="' + id + '">Fortryd</button></td></tr>'; }).join('');
+    return card('Spillere der har sagt nej (' + ids.length + ')', '<p class="hint">Spillere du har markeret med "Han vil ikke forhandle" på spillerkortet. Appen foreslår dem ikke i nogen af listerne.</p><div class="tablescroll"><table class="ctable"><thead><tr><th>Navn</th><th>Spildato</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>', 'wide');
   }
   function viewWatch(club, A) {
     var list = data.players.filter(function (p) { return stars.has(p.id); });
@@ -2311,7 +2327,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
       else if (aSub === 'trup') bottom = viewForm(club, A);
       else if (aSub === 'transfers') { top = viewPlan(club, A) + viewLoans(club, A); bottom = viewContracts(club, A, 'sell') + viewBuyers(club, A); }
       else if (aSub === 'kontrakter') top = viewFuture(club, A) + viewContracts(club, A, 'advice') + viewYouth(club, A) + viewTalentHunt(club, A);
-      else if (aSub === 'liste') top = viewWatch(club, A) + viewCareer(club, A) + viewJobs(club, A);
+      else if (aSub === 'liste') top = viewWatch(club, A) + viewRefused() + viewCareer(club, A) + viewJobs(club, A);
       else if (aSub === 'klub') top = viewFinance(club, A) + viewSeason(club, A);
       else if (aSub === 'stab') top = viewStaffPlan(club, A) + viewTraining(club, A);
     } catch (err) { top = card('Fejl', '<p>Denne del kunne ikke vises: ' + esc(err.message) + '</p>', 'wide'); }
