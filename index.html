@@ -1109,7 +1109,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
         (rows ? '<div class="tablescroll"><table class="ctable"><thead><tr><th>Navn</th><th class="num">Alder</th><th>Klub</th><th class="num">Rating</th><th class="num">Anslået pris</th><th class="num">Lønkrav/uge</th><th>Økonomi</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
           : '<p class="hint">Ingen bedre spillere inden for budgettet. Hæv transferbudget, lønplads eller alder, eller fjern fluebenet ved "Kun spillere I har råd til".</p>') +
         (hidden ? '<p class="hint">' + hidden + ' bedre spillere er skjult, fordi I ikke har råd til dem.</p>' : '') +
-        (unwilling ? '<p class="hint">' + unwilling + ' bedre spillere er skjult, fordi de eller deres klub ikke vil forhandle: for højt omdømme, bekymret for sprog og kultur, glad for deres rolle eller lige købt af klubben.</p>' : '') + '</div>';
+        (unwilling ? '<p class="hint">' + unwilling + ' bedre spillere er skjult, fordi de eller deres klub ikke vil forhandle: for højt omdømme, bekymret for sprog og kultur, glad for deres rolle, lige købt af klubben eller et stort talent, klubben vil beholde.</p>' : '') + '</div>';
     }).join('');
   }
   var planT;
@@ -1171,6 +1171,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
       if ((p.m[0] || 10) < need) return 'Bekymret for sprog og kultur (Adaptability ' + p.m[0] + ', kræver ' + Math.ceil(need) + ')';
     }
     if (!opts.noRole && p.club && (p.ss === 1 || p.ss === 2) && !(p.ts & 11) && ((data.clubRep || {})[p.club] || 0) >= crep * 0.65) return 'Glad for sin rolle i ' + p.club;
+    if (!opts.noRole && p.club && p.ss === 5 && !(p.ts & 11)) return p.club + ' ser ham som en vigtig spiller for fremtiden';
     if (!opts.noRole && p.club && p.joined && !(p.ts & 9) && p.ss !== 7 && data.gameDate && (new Date(data.gameDate) - new Date(p.joined)) / 864e5 < 183) return p.club + ' har lige købt ham (' + dk(p.joined) + ')';
     return '';
   }
@@ -1232,7 +1233,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
       (freeMode === 'now' ? '' : '<th>Klub nu</th><th>Udløber</th>') +
       '<th>Bedst som</th><th class="num">Rating</th><th class="num">' + (talent ? 'Evne nu → potentiale' : 'I forhold til truppen') + '</th><th class="num">Lønkrav/uge</th><th>Økonomi</th><th class="num">Omdømme</th><th>Vil han komme?</th></tr></thead><tbody>' + rows + '</tbody></table>'
       : '<p class="hint">' + (talent ? 'Ingen unge talenter inden for de valgte grænser.' : 'Ingen spillere ville forbedre truppen inden for de valgte grænser.') + '</p>') +
-      (hidden ? '<p class="hint">' + hidden + ' spillere er sorteret fra, fordi de ikke vil komme: for højt omdømme, bekymret for sprog og kultur, glad for deres rolle eller lige købt af klubben.</p>' : '') +
+      (hidden ? '<p class="hint">' + hidden + ' spillere er sorteret fra, fordi de ikke vil komme: for højt omdømme, bekymret for sprog og kultur, glad for deres rolle, lige købt af klubben eller et stort talent, klubben vil beholde.</p>' : '') +
       (hiddenCost ? '<p class="hint">' + hiddenCost + ' spillere er sorteret fra, fordi deres lønkrav ikke passer ind i lønbudgettet eller lønstrukturen.</p>' : '') +
       (talent ? '<p class="hint">Talenter: højst 21 år og med en Potential Ability over ' + paMin + ', som er den højeste Current Ability i truppen i dag. De kan altså blive bedre end jeres bedste spiller nu. Sorteret efter PA. Spillere under 24 med udløbende kontrakt kan koste kompensation til den gamle klub.</p>'
               : '<p class="hint">"Ny førstevalg": bedre end klubbens bedste på positionen. "Bredde": bedre end nummer to. Lønkravet er anslået ud fra spillerens omdømme og nuværende løn.</p>');
