@@ -1039,7 +1039,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     var x = Math.max(0, Math.min(9750, rep || 0)) / 500 - 0.5, i = Math.max(0, Math.min(REP_WAGE.length - 2, Math.floor(x))), t = Math.max(0, Math.min(1, x - i));
     return REP_WAGE[i] * (1 - t) + REP_WAGE[i + 1] * t;
   }
-  var SS_MULT = [1.2, 2.0, 1.5, 1.2, 1.0, 1.6, 1.1, 0.7, 1.0];
+  var SS_MULT = [1.2, 2.0, 1.5, 1.2, 1.0, 1.6, 1.1, 0.85, 1.0];
   function estFee(p) {
     if (!p.club) return { fee: 0, why: 'klubløs' };
     var f = p.val || 0, why = [], m = monthsTo(p.exp);
@@ -1048,6 +1048,8 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     if (p.ts & 1) { f *= 0.8; why.push('transferlistet'); } else if (p.ts & 8) { f *= 0.85; why.push('vil skifte'); }
     if (m != null) { if (m <= 6) { f *= 0.5; why.push('kort kontrakt'); } else if (m <= 12) f *= 0.75; else if (m >= 36) f *= 1.15; }
     if (p.age >= 32) f *= 0.8;
+    // clubs price young players on potential: Harcourt (17, CA 84, PA 180, value £12.5k) cost £175k
+    if (p.age != null && p.age <= 21 && p.pa - p.ca >= 30 && (p.pa - p.ca) * 1800 > f) { f = (p.pa - p.ca) * 1800; why.push('stort potentiale'); }
     f = Math.max(5000, Math.round(f / 5000) * 5000);
     if (p.rel > 0 && p.rel < f) { f = p.rel; why = ['frikøbsklausul']; }
     return { fee: f, why: why.join(', ') };
@@ -1182,7 +1184,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
       var from = fromDiv ? dr.div[fromDiv] : leagueReps()[p.nat], to = ourDiv ? dr.div[ourDiv] : leagueReps()[land], need = 10 + (from && to ? Math.max(0, from - to) / 400 : 0);
       if ((p.m[0] || 10) < need) return 'Bekymret for sprog og kultur (Adaptability ' + p.m[0] + ', kræver ' + Math.ceil(need) + ')';
     }
-    if (!opts.noRole && p.club && !p.loanFrom && (p.ss === 1 || p.ss === 2) && !(p.ts & 11) && ((data.clubRep || {})[p.club] || 0) >= crep * 0.65) return 'Glad for sin rolle i ' + p.club;
+    if (!opts.noRole && p.club && !p.loanFrom && (p.ss === 1 || p.ss === 2) && !(p.ts & 11) && p.morale >= 18) return 'Glad for sin rolle i ' + p.club;
     if (!opts.noRole && p.club && p.ss === 5 && !(p.ts & 11)) return p.club + ' ser ham som en vigtig spiller for fremtiden';
     if (!opts.noRole && p.club && p.joined && !(p.ts & 9) && p.ss !== 7 && data.gameDate && (new Date(data.gameDate) - new Date(p.joined)) / 864e5 < 183) return p.club + ' har lige købt ham (' + dk(p.joined) + ')';
     return '';
