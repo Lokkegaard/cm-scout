@@ -565,7 +565,7 @@ var CMS = (function () {
     for (i = 0; i < nh; i++) { if (i === nh - 1) cnt = dv.getInt32(pos + 17, true) || cnt; pos += 21; }
     for (i = 0; i < cnt && pos + 80 <= b.length; i++, pos += 80) {
       var sid = dv.getInt32(pos, true);
-      if (sid >= 0 && !(sid in contracts)) contracts[sid] = { wage: dv.getInt32(pos + 12, true), ts: b[pos + 78], ss: b[pos + 79], bosman: b[pos + 72], minFee: b[pos + 29] === 1 ? dv.getInt32(pos + 33, true) : 0, start: date(dv, pos + 37) };
+      if (sid >= 0 && !(sid in contracts)) contracts[sid] = { wage: dv.getInt32(pos + 12, true), ts: b[pos + 78], ss: b[pos + 79], bosman: b[pos + 72], minFee: b[pos + 29] === 1 ? dv.getInt32(pos + 33, true) : 0, start: date(dv, pos + 37), owner: dv.getInt32(pos + 4, true) };
     }
     var players = {}; b = B['player.dat'];
     for (o = 0; o + 70 <= b.length; o += 70) players[new DataView(b.buffer, b.byteOffset + o, 4).getInt32(0, true)] = o;
@@ -618,6 +618,7 @@ var CMS = (function () {
         cond: injOK ? Math.round(injV.getUint16((o / 110) * 31 + 8, true) / 100) : null,
         bosman: k ? k.bosman : 0, rel: k && k.minFee > 0 ? k.minFee : 0,
         club: club ? club.name : '', clubN: club ? (nations[club.nation] || '') : '', div: club ? (comps[club.div] || '') : '',
+        loanFrom: k && club && k.owner >= 0 && k.owner !== clubId && clubs[k.owner] ? clubs[k.owner].name : '', loanFromN: k && club && k.owner >= 0 && k.owner !== clubId && clubs[k.owner] ? (nations[clubs[k.owner].nation] || '') : '',
         pb: pos11, pos: posString(pos11),
         ca: pv.getInt16(5, true), pa: pv.getInt16(7, true),
         rep: pv.getInt16(11, true), hrep: pv.getInt16(9, true), wrep: pv.getInt16(13, true),
@@ -934,7 +935,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     $('dStar').classList.toggle('on', stars.has(p.id));
     var el = eligible(p);
     var facts = [['Alder', p.age + ' år'], ['Født', dk(p.dob)], ['Current Ability', p.ca], ['Potential Ability', p.pa], ['Scout Rating', p.sr.toFixed(2).replace('.', ',')],
-      ['Værdi', money(p.val)], ['Løn', fullMoney(p.wage) + ' / uge'], ['Kontrakt til', dk(p.exp)], ['I klubben siden', dk(p.joined) || '–'], ['Transferstatus', tsLabel(p.ts) || 'Ikke listet'], ['Truppens status', SQUAD[p.ss] || ''],
+      ['Værdi', money(p.val)], ['Løn', fullMoney(p.wage) + ' / uge'], ['Kontrakt til', dk(p.exp)], ['I klubben siden', dk(p.joined) || '–'], ['Lejet fra', p.loanFrom || '–'], ['Transferstatus', tsLabel(p.ts) || 'Ikke listet'], ['Truppens status', SQUAD[p.ss] || ''],
       ['Omdømme', p.rep], ['Hjemligt omdømme', p.hrep], ['Verdensomdømme', p.wrep], ['Landskampe', p.caps + ' (' + p.goals + ' mål)'], ['Division', p.div || '–']];
     var html = '<div class="facts">' + facts.map(function (f) { return '<div class="fact"><div class="k">' + f[0] + '</div><div class="v">' + esc(f[1]) + '</div></div>'; }).join('') + '</div>';
     html += '<div><h3>Scout ratings pr. position</h3><div class="bars">' + RATE_NAMES.map(function (n, i) {
@@ -1102,7 +1103,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
       }).sort(function (a, b) { return b.p.r[i] - a.p.r[i]; });
       var rows = list.slice(0, 6).map(function (x) {
         var p = x.p;
-        return '<tr data-pid="' + p.id + '"><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + esc(p.club || 'Klubløs') + '</td><td class="num"><span class="sr" style="' + srStyle(p.r[i]) + '">' + fmt2(p.r[i]) + '</span></td>' + x.cc.html + '</tr>';
+        return '<tr data-pid="' + p.id + '"><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + clubCell(p) + '</td><td class="num"><span class="sr" style="' + srStyle(p.r[i]) + '">' + fmt2(p.r[i]) + '</span></td>' + x.cc.html + '</tr>';
       }).join('');
       return '<div><div class="thead2"><h4>' + RATE_NAMES[i] + ' <span class="hint">· bedste nu ' + (c.best[i] ? esc(c.best[i].n) + ' ' + fmt2(floor) : 'ingen') + '</span></h4>' +
         '<button type="button" class="linkbtn" data-show="' + i + '" data-min="' + (floor + 1) + '">Vis alle ' + list.length + ' i spillerlisten</button></div>' +
@@ -1152,6 +1153,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     });
     lrCache = out; lrData = data; return out;
   }
+  function clubCell(p) { return esc(p.club || 'Klubløs') + (p.loanFrom ? '<small style="display:block">lejet fra ' + esc(p.loanFrom) + '</small>' : ''); }
   function boardFee(club) {
     var bd = store.get('board.' + club, null), f = (data.fin || {})[club];
     if (bd && bd.fee != null) return bd.fee;
@@ -1165,12 +1167,12 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     var crep = (data.clubRep || {})[club] || 0;
     if (refused[p.id]) return 'Har sagt nej til jer (' + dk(refused[p.id].d) + ')';
     if (!opts.noRep && demandRep(p) - crep > (opts.margin != null ? opts.margin : 750)) return 'For højt omdømme i forhold til klubben';
-    if (land && p.nat !== land && p.nat2 !== land && p.clubN !== land) {
+    if (land && p.nat !== land && p.nat2 !== land && (p.loanFrom ? p.loanFromN : p.clubN) !== land) {
       // a move abroad needs Adaptability 10, plus 1 per 400 the league he leaves is above yours (calibrated on Henderson, Kaczmarski and Ömür, OB 2027)
-      var lr = leagueReps(), from = lr[p.club ? p.clubN : p.nat], to = lr[land], need = 10 + (from && to ? Math.max(0, from - to) / 400 : 0);
+      var lr = leagueReps(), from = lr[p.loanFrom ? p.loanFromN : p.club ? p.clubN : p.nat], to = lr[land], need = 10 + (from && to ? Math.max(0, from - to) / 400 : 0);
       if ((p.m[0] || 10) < need) return 'Bekymret for sprog og kultur (Adaptability ' + p.m[0] + ', kræver ' + Math.ceil(need) + ')';
     }
-    if (!opts.noRole && p.club && (p.ss === 1 || p.ss === 2) && !(p.ts & 11) && ((data.clubRep || {})[p.club] || 0) >= crep * 0.65) return 'Glad for sin rolle i ' + p.club;
+    if (!opts.noRole && p.club && !p.loanFrom && (p.ss === 1 || p.ss === 2) && !(p.ts & 11) && ((data.clubRep || {})[p.club] || 0) >= crep * 0.65) return 'Glad for sin rolle i ' + p.club;
     if (!opts.noRole && p.club && p.ss === 5 && !(p.ts & 11)) return p.club + ' ser ham som en vigtig spiller for fremtiden';
     if (!opts.noRole && p.club && p.joined && !(p.ts & 9) && p.ss !== 7 && data.gameDate && (new Date(data.gameDate) - new Date(p.joined)) / 864e5 < 183) return p.club + ' har lige købt ham (' + dk(p.joined) + ')';
     return '';
@@ -1223,7 +1225,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     var rows = list.map(function (x) {
       var p = x.p, i = x.role;
       return '<tr data-pid="' + p.id + '"' + (x.real === 'no' ? ' class="unreal"' : '') + '><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + esc(p.pos) + '</td><td>' + esc(p.nat) + '</td>' +
-        (freeMode === 'now' ? '' : '<td>' + esc(p.club) + '</td><td>' + dk(p.exp) + '</td>') +
+        (freeMode === 'now' ? '' : '<td>' + clubCell(p) + '</td><td>' + dk(p.exp) + '</td>') +
         '<td>' + ROLE_SHORT[i] + '</td><td class="num"><span class="sr" style="' + srStyle(p.r[i]) + '">' + fmt2(p.r[i]) + '</span></td>' +
         '<td class="num">' + (x.kind === 'talent' ? 'CA ' + p.ca + ' → <span class="gain">PA ' + p.pa + '</span>' : x.kind === 'first' ? '<span class="gain">+' + fmt2(x.gain) + '</span> ny førstevalg' : 'bredde') + '</td>' +
         '<td class="num cost">' + fullMoney(x.wage) + (finF && x.wage > finF.topWage ? '<small>ny topløn</small>' : '') + '</td><td><span class="real ' + x.af + '">' + AFF[x.af] + '</span></td>' +
@@ -1948,7 +1950,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     if (!pl.picks.length) return card('Indkøbsplan inden for budgettet', ctl + intro + '<p>Budgettet rækker ikke til nogen forbedringer på de svage positioner. Prøv at medregne salg, eller se på fri transfer.</p>', 'wide');
     var rows = pl.picks.map(function (x) {
       var p = x.p, e = estFee(p);
-      return '<tr data-pid="' + p.id + '"><td>' + ROLE_SHORT[x.i] + '</td><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + esc(p.club || 'Klubløs') + '</td><td class="num"><span class="sr" style="' + srStyle(p.r[x.i]) + '">' + fmt2(p.r[x.i]) + '</span> <span class="gain">+' + fmt2(x.gain) + '</span></td><td class="num cost">' + (x.fee ? money(x.fee) : 'Gratis') + (e.why ? '<small>' + e.why + '</small>' : '') + '</td><td class="num">' + fullMoney(x.wage) + '</td></tr>';
+      return '<tr data-pid="' + p.id + '"><td>' + ROLE_SHORT[x.i] + '</td><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + clubCell(p) + '</td><td class="num"><span class="sr" style="' + srStyle(p.r[x.i]) + '">' + fmt2(p.r[x.i]) + '</span> <span class="gain">+' + fmt2(x.gain) + '</span></td><td class="num cost">' + (x.fee ? money(x.fee) : 'Gratis') + (e.why ? '<small>' + e.why + '</small>' : '') + '</td><td class="num">' + fullMoney(x.wage) + '</td></tr>';
     }).join('');
     var skipped = pl.roles.filter(function (i) { return !pl.picks.some(function (x) { return x.i === i; }); });
     var sum = '<tr class="me total"><td colspan="5"><b>I alt</b></td><td class="num"><b>' + money(pl.fee) + '</b></td><td class="num"><b>' + fullMoney(pl.wage) + '</b></td></tr>';
@@ -2085,7 +2087,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     rows = rows.filter(function (x) { return x.af !== 'no'; }).sort(function (a, b) { return b.b.gain - a.b.gain; });
     var t = rows.slice(0, 12).map(function (x) {
       var p = x.p;
-      return '<tr data-pid="' + p.id + '"><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + esc(p.club) + '</td><td>' + ROLE_SHORT[x.b.i] + '</td><td class="num"><span class="sr" style="' + srStyle(p.r[x.b.i]) + '">' + fmt2(p.r[x.b.i]) + '</span></td><td class="num">' + (x.b.first ? '<span class="gain">+' + fmt2(x.b.gain) + '</span> førstevalg' : 'bredde') + '</td><td class="num">' + fullMoney(x.w) + '</td><td><span class="real ' + x.af + '">' + AFF[x.af] + '</span></td></tr>';
+      return '<tr data-pid="' + p.id + '"><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + clubCell(p) + '</td><td>' + ROLE_SHORT[x.b.i] + '</td><td class="num"><span class="sr" style="' + srStyle(p.r[x.b.i]) + '">' + fmt2(p.r[x.b.i]) + '</span></td><td class="num">' + (x.b.first ? '<span class="gain">+' + fmt2(x.b.gain) + '</span> førstevalg' : 'bredde') + '</td><td class="num">' + fullMoney(x.w) + '</td><td><span class="real ' + x.af + '">' + AFF[x.af] + '</span></td></tr>';
     }).join('');
     return card('Lejemarkedet', '<p class="hint">Spillere som deres klub har sat til leje, og som ville være førstevalg eller bredde hos jer. Der er ingen transfersum. Lønnen er hans nuværende løn, og den sammenlignes med lønpladsen. Spillere til leje accepterer oftere en mindre klub, så grænsen for omdømme er lempeligere end ved køb.</p>' +
       (t ? '<div class="tablescroll"><table class="ctable"><thead><tr><th>Navn</th><th class="num">Alder</th><th>Klub</th><th>Bedst som</th><th class="num">Rating</th><th class="num">I forhold til truppen</th><th class="num">Løn/uge</th><th>Økonomi</th></tr></thead><tbody>' + t + '</tbody></table></div>' : '<p>Ingen spillere på leje-listen ville forbedre truppen lige nu.</p>'), 'wide');
@@ -2101,7 +2103,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
       .filter(function (x) { return x.af !== 'no'; }).sort(function (a, b) { return (b.af === 'ok') - (a.af === 'ok') || b.per - a.per; }).slice(0, 15);
     var t = rows.map(function (x) {
       var p = x.p, r = bestRole(p);
-      return '<tr data-pid="' + p.id + '"><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + esc(p.club || 'Klubløs') + '</td><td>' + ROLE_SHORT[r] + '</td><td class="num">' + p.ca + ' → <span class="gain">' + p.pa + '</span></td><td class="num">' + (x.fee ? money(x.fee) : 'Gratis') + '</td><td class="num">' + fullMoney(x.w) + '</td><td class="num">' + fmt2(x.per) + '</td><td><span class="real ' + x.af + '">' + AFF[x.af] + '</span></td></tr>';
+      return '<tr data-pid="' + p.id + '"><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + clubCell(p) + '</td><td>' + ROLE_SHORT[r] + '</td><td class="num">' + p.ca + ' → <span class="gain">' + p.pa + '</span></td><td class="num">' + (x.fee ? money(x.fee) : 'Gratis') + '</td><td class="num">' + fullMoney(x.w) + '</td><td class="num">' + fmt2(x.per) + '</td><td><span class="real ' + x.af + '">' + AFF[x.af] + '</span></td></tr>';
     }).join('');
     return card('Talentjagt', '<p class="hint">Spillere på højst 20 år med en Potential Ability på mindst ' + paMin + ', som vil komme til en klub med jeres omdømme. Sorteret efter "PA pr. £100k": hvor meget de kan blive bedre end jeres bedste spiller i dag (CA ' + A.topCA + ') i forhold til prisen. Jo senere i spillet, jo flere nye talenter er der at vælge mellem.</p>' +
       (t ? '<div class="tablescroll"><table class="ctable"><thead><tr><th>Navn</th><th class="num">Alder</th><th>Klub</th><th>Bedst som</th><th class="num">CA → PA</th><th class="num">Anslået pris</th><th class="num">Lønkrav</th><th class="num">PA pr. £100k</th><th>Økonomi</th></tr></thead><tbody>' + t + '</tbody></table></div>' : '<p>Ingen talenter inden for budget og omdømme lige nu.</p>'), 'wide');
@@ -2278,7 +2280,7 @@ var SAMPLE = {"players":[{"id":157,"n":"Ceri Hughes","dob":"1971-02-26","age":30
     var evHtml = we.w.prev ? (we.ev.length ? '<ul class="report">' + we.ev.map(function (x) { return li(pname(x[0]) + ' ' + x[1] + '.', 'warn'); }).join('') + '</ul>' : '<p class="hint">Ingen ændringer siden ' + dk(we.w.prev.d) + '.</p>') : '<p class="hint">Ændringer vises, når du åbner et nyere gemt spil.</p>';
     var rows = list.sort(function (a, b) { return b.sr - a.sr; }).map(function (p) {
       var e = estFee(p), w = estWage(p), af = afford(e.fee, w, b.budget, b.room, b.top), m = monthsTo(p.exp);
-      return '<tr data-pid="' + p.id + '"><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + esc(p.club || 'Klubløs') + '</td><td class="num">' + fmt2(p.sr) + '</td><td>' + (tsLabel(p.ts) || '<span class="sub">–</span>') + '</td><td' + (m != null && m <= 12 ? ' style="color:var(--bad);font-weight:600"' : '') + '>' + dk(p.exp) + '</td><td class="num">' + (e.fee ? money(e.fee) : 'Gratis') + '</td><td><span class="real ' + af + '">' + AFF[af] + '</span></td></tr>';
+      return '<tr data-pid="' + p.id + '"><td><b>' + esc(p.n) + '</b></td><td class="num">' + p.age + '</td><td>' + clubCell(p) + '</td><td class="num">' + fmt2(p.sr) + '</td><td>' + (tsLabel(p.ts) || '<span class="sub">–</span>') + '</td><td' + (m != null && m <= 12 ? ' style="color:var(--bad);font-weight:600"' : '') + '>' + dk(p.exp) + '</td><td class="num">' + (e.fee ? money(e.fee) : 'Gratis') + '</td><td><span class="real ' + af + '">' + AFF[af] + '</span></td></tr>';
     }).join('');
     return card('Din ønskeliste (' + list.length + ')', evHtml + '<div class="tablescroll"><table class="ctable"><thead><tr><th>Navn</th><th class="num">Alder</th><th>Klub</th><th class="num">Rating</th><th>Transfer</th><th>Kontrakt til</th><th class="num">Anslået pris</th><th>Økonomi</th></tr></thead><tbody>' + rows + '</tbody></table></div>', 'wide');
   }
